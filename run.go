@@ -16,6 +16,7 @@ import (
 
 	"github.com/PlakarKorp/pkg"
 	"github.com/PlakarKorp/plaklet"
+	"github.com/PlakarKorp/plaklet/mtls"
 	"github.com/google/uuid"
 )
 
@@ -204,6 +205,15 @@ func ensurePackages(ctx context.Context, item *WorkItem) error {
 func spawnPlaklet(ctx context.Context, clt *Client, cfg *Config, item *WorkItem, logs io.Writer) (*plaklet.ExecReply, error) {
 	plakletArgs := []string{"-pkg", cfg.plakletPkgDir(), "-cache", cfg.plakletCacheDir(), "-quiet"}
 
+	runArgs := make(map[string]string)
+
+	pemcrt, pemkey, err := mtls.CertificateToPEM(cfg.ProxyCert)
+	if err != nil {
+		return nil, fmt.Errorf("Failed to format private key: %w", err)
+	}
+	runArgs[plaklet.ArgCertificate] = pemcrt
+	runArgs[plaklet.ArgPrivateKey] = pemkey
+
 	// Honor the task's execution limits (set on the scheduler task as
 	// exec.cpu / exec.concurrency and flowed through in TaskConfig). Without
 	// this the edge's plaklet always ran at its default (NumCPU) concurrency,
@@ -258,6 +268,7 @@ func spawnPlaklet(ctx context.Context, clt *Client, cfg *Config, item *WorkItem,
 	}
 
 	payload := plaklet.ExecPayload{
+		Args:       runArgs,
 		Op:         item.Op,
 		TaskConfig: item.TaskConfig,
 		Source:     item.Source,

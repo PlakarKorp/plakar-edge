@@ -441,10 +441,19 @@ func pollLoop(ctx context.Context, clt *Client, cfg *Config) {
 	hostname, _ := os.Hostname()
 	poll := PollRequest{
 		ProtocolVersion: EdgeProtocolVersion,
-		EdgeVersion:     Version,
-		Hostname:        hostname,
-		SystemInfo:      gatherSystemInfo(),
-		Tags:            cfg.Tags,
+		Edge: EdgeInfo{
+			Version:    Version,
+			Hostname:   hostname,
+			SystemInfo: gatherSystemInfo(),
+			Tags:       cfg.Tags,
+		},
+	}
+
+	poll.Roles.Executor.Enabled = true
+	if cfg.ProxyListenAddr != "" {
+		poll.Roles.Proxy.Enabled = true
+		poll.Roles.Proxy.Fingerprint = cfg.ProxyKeyFingerprint
+		poll.Roles.Proxy.Endpoints = []string{cfg.ProxyListenAddr}
 	}
 
 	var slots atomic.Int64
@@ -467,10 +476,10 @@ func pollLoop(ctx context.Context, clt *Client, cfg *Config) {
 
 		pollCtx, pollCancel := context.WithCancelCause(ctx)
 		mu.Lock()
-		poll.Slots = int(slots.Load())
+		poll.Roles.Executor.Slots = int(slots.Load())
 		interruptPoll = pollCancel
 		mu.Unlock()
-		item, err := clt.Poll(pollCtx, cfg.PollHold, poll)
+		res, err := clt.Poll(pollCtx, cfg.PollHold, poll)
 		mu.Lock()
 		interruptPoll = nil
 		mu.Unlock()
@@ -500,9 +509,20 @@ func pollLoop(ctx context.Context, clt *Client, cfg *Config) {
 			}
 			continue
 		}
-		if item == nil {
+		if res == nil {
 			continue // no work; poll again
 		}
+
+		switch res.Type {
+		case PollWorkItem:
+		case PollIdle:
+			continue
+		default:
+			log.Printf("poll: unknown response type %q", res.Type)
+			continue
+		}
+
+		item := &res.WorkItem
 
 		if item.Op == "cancel" {
 			mu.Lock()

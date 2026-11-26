@@ -1,6 +1,7 @@
 package main
 
 import (
+	"github.com/PlakarKorp/go-sysinfo"
 	"github.com/PlakarKorp/plaklet"
 	"github.com/google/uuid"
 )
@@ -19,29 +20,29 @@ import (
 // match plakman's contract.EdgeProtocolVersion for the control plane to dispatch
 // work; it is bumped only when the WorkItem/Reply/Configuration or plaklet
 // ExecPayload/ExecReply shapes change. Keep in sync with plakman.
-const EdgeProtocolVersion = 2
+const EdgeProtocolVersion = 3
+
+type EdgeInfo struct {
+	Version      string            `json:"version"`
+	Hostname     string            `json:"hostname"`
+	SystemInfo   SystemInfo        `json:"system_info"`
+	Tags         []string          `json:"tags,omitempty"`
+	Capabilities map[string]string `json:"capabilities,omitempty"`
+}
 
 type EnrollRequest struct {
-	// OrganizationID is the organization this edge joins. Named rather than
-	// derived from the key: an enrollment key belongs to one organization, so
-	// the control plane could look it up by key -- but that would put the
-	// secret in a SQL predicate and lose the constant-time comparison, leaking
-	// key length and prefix through timing. An id is not a secret.
-	OrganizationID  uuid.UUID  `json:"organization_id"`
-	EnrollmentKey   string     `json:"enrollment_key"`
-	Name            string     `json:"name"`
+	OrganizationID  uuid.UUID  `json:"organization_id"  validate:"required,uuid"`
+	EnrollmentKey   string     `json:"enrollment_key"   validate:"required,not_empty"`
+	Name            string     `json:"name"             validate:"required,not_empty"`
 	Hostname        string     `json:"hostname"`
 	ProtocolVersion int        `json:"protocol_version"`
 	EdgeVersion     string     `json:"edge_version"`
 	SystemInfo      SystemInfo `json:"system_info"`
 }
 
-// PoolEnrollRequest enrolls into an edge pool. It names no organization: pool
-// keys are stored hashed, so the control plane looks the pool up by the key's
-// hash and the edge joins that pool's organization.
 type PoolEnrollRequest struct {
-	EnrollmentKey   string     `json:"enrollment_key"`
-	Name            string     `json:"name"`
+	EnrollmentKey   string     `json:"enrollment_key"   validate:"required,not_empty"`
+	Name            string     `json:"name"             validate:"required,not_empty"`
 	Hostname        string     `json:"hostname"`
 	ProtocolVersion int        `json:"protocol_version"`
 	EdgeVersion     string     `json:"edge_version"`
@@ -49,28 +50,49 @@ type PoolEnrollRequest struct {
 }
 
 type EnrollResponse struct {
-	EdgeId uuid.UUID `json:"edge_id"`
-	Token  string    `json:"token"`
-	// ProtocolVersion is the control plane's protocol; Supported is whether it
-	// can dispatch to this edge. When false, the edge enrolls but gets no work
-	// until upgraded.
-	ProtocolVersion int  `json:"protocol_version"`
-	Supported       bool `json:"supported"`
+	EdgeId          uuid.UUID `json:"edge_id"`
+	Token           string    `json:"token"`
+	ProtocolVersion int       `json:"protocol_version"`
+	Supported       bool      `json:"supported"`
 }
 
-// PollRequest is sent on every poll. Besides asking for work it re-reports the
-// facts that can change between boots (build version, protocol, hostname, system
-// info, tags) so the control plane's view of this edge self-heals after an
-// upgrade, a host change, or a retag, without a re-enrollment. Mirrors
-// plakman's contract.EdgePollRequest. Tags is additive to the wire protocol:
-// an older plakman that doesn't know about it simply ignores the field.
 type PollRequest struct {
-	ProtocolVersion int        `json:"protocol_version"`
-	EdgeVersion     string     `json:"edge_version"`
-	Hostname        string     `json:"hostname"`
-	SystemInfo      SystemInfo `json:"system_info"`
-	Tags            []string   `json:"tags,omitempty"`
-	Slots           int        `json:"slots,omitempty"`
+	ProtocolVersion int `json:"protocol_version"`
+
+	SysInfo sysinfo.Info `json:"sysinfo"`
+	Edge    EdgeInfo     `json:"edge"`
+
+	Roles struct {
+		Executor struct {
+			Enabled     bool        `json:"enabled"`
+			NumSlots    int         `json:"num_slots"`
+			Slots       int         `json:"slots"`
+			RunningJobs []uuid.UUID `json:"jobs"`
+		} `json:"executor,omitzero"`
+
+		Proxy struct {
+			Enabled     bool     `json:"enabled"`
+			Fingerprint string   `json:"fingerprint"`
+			Endpoints   []string `json:"endpoints"`
+		} `json:"proxy,omitzero"`
+	} `json:"roles,omitzero"`
+}
+
+type EdgePollResponseType string
+
+const (
+	PollIdle         EdgePollResponseType = "idle"
+	PollEdgeSettings EdgePollResponseType = "edge_settings"
+	PollWorkItem     EdgePollResponseType = "work_item"
+)
+
+type EdgePollResponse struct {
+	ProtocolVersion int                  `json:"protocol_version"`
+	Capabilities    map[string]string    `json:"capabilities"`
+	Type            EdgePollResponseType `json:"type"`
+
+	EdgeSettings map[string]string `json:"edge_settings,omitempty"`
+	WorkItem     WorkItem          `json:"work_item,omitzero"`
 }
 
 type WorkItem struct {

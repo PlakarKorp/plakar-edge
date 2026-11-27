@@ -318,6 +318,18 @@ func main() {
 
 	clt.SetToken(st.Token)
 
+	if cfg.ProxyListenAddr != "" {
+		shutdownProxy, err := startProxy(&cfg, clt)
+		if err != nil {
+			fatal("failed to start proxy: %v", err)
+		}
+		defer func() {
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			_ = shutdownProxy(ctx)
+		}()
+	}
+
 	// Not fatal: only tasks that hand the integration a private key need
 	// it, and the edge should keep serving every other task.
 	if sock, err := startSSHAgent(rootCtx); err != nil {

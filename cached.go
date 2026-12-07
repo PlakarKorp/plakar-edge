@@ -90,8 +90,9 @@ func startCached(ctx context.Context, cachedir string, pkgdir string) error {
 
 				cmd = mkcmd()
 				if err := cmd.Start(); err != nil {
-					delay = min(delay*2, 10)
+					delay = min(delay*2, 10*time.Second)
 					log.Printf("failed to restart cached: %v, retrying after %s", err, delay)
+					continue
 				}
 				break
 			}

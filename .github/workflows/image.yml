@@ -30,6 +30,14 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      # Only a release tag (vX.Y.Z, no suffix) moves latest.
+      - name: detect release tag
+        id: release
+        run: |
+          if [[ "$GITHUB_REF" =~ ^refs/tags/v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "latest=true" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: build and push the image
         uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
         with:
@@ -37,6 +45,6 @@ jobs:
           platforms: linux/amd64,linux/arm64
           push: true
           tags: |
-            ghcr.io/plakarkorp/plakar-edge:latest
+            ${{ steps.release.outputs.latest == 'true' && 'ghcr.io/plakarkorp/plakar-edge:latest' || '' }}
             ghcr.io/plakarkorp/plakar-edge:${{ github.sha }}
             ${{ startsWith(github.ref, 'refs/tags/') && format('ghcr.io/plakarkorp/plakar-edge:{0}', github.ref_name) || '' }}

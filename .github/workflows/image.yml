@@ -38,5 +38,5 @@ jobs:
           push: true
           tags: |
             ghcr.io/plakarkorp/plakar-edge:latest
-            ghcr.io/plakarkorp/plakar-edge:${{ github.sha }}-${{ github.run_id }}
+            ghcr.io/plakarkorp/plakar-edge:${{ github.sha }}
             ${{ startsWith(github.ref, 'refs/tags/') && format('ghcr.io/plakarkorp/plakar-edge:{0}', github.ref_name) || '' }}

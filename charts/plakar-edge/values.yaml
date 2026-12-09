@@ -63,6 +63,13 @@ poolEnrollKey:
   # -- Key within that Secret holding the edge pool enrollment key.
   secretKey: pool-enroll-key
 
+# -- Extra environment variables for the edge container, as a list of
+# Kubernetes EnvVar objects (valueFrom is supported).
+extraEnv: []
+
+# -- Extra envFrom sources (ConfigMaps or Secrets) for the edge container.
+extraEnvFrom: []
+
 serviceAccount:
   # -- Specifies whether a service account should be created.
   create: true

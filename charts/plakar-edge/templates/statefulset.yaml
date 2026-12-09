@@ -74,6 +74,13 @@ spec:
                   name: {{ required "enrollKey.secretName is required (name of the Secret holding the enrollment key)" .Values.enrollKey.secretName }}
                   key: {{ .Values.enrollKey.secretKey }}
             {{- end }}
+            {{- with .Values.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          {{- with .Values.extraEnvFrom }}
+          envFrom:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
           volumeMounts:
             - name: data
               mountPath: {{ .Values.persistence.mountPath }}

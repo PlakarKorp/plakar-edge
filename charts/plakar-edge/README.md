@@ -69,6 +69,8 @@ helm install my-edges ./charts/plakar-edge \
 | `enrollKey.secretKey` | `enroll-key` | Key within that Secret |
 | `poolEnrollKey.secretName` | `""` | Name of an existing Secret with an edge pool enrollment key; enrolls into that pool. Excludes `organization` and `enrollKey.secretName` |
 | `poolEnrollKey.secretKey` | `pool-enroll-key` | Key within that Secret |
+| `extraEnv` | `[]` | Extra container env vars, as Kubernetes `EnvVar` objects (`valueFrom` supported) |
+| `extraEnvFrom` | `[]` | Extra container `envFrom` sources (ConfigMaps or Secrets) |
 | `persistence.size` | `5Gi` | PVC size per replica |
 | `persistence.storageClassName` | `""` | StorageClass; empty uses the cluster default |
 | `persistence.mountPath` | `/data` | Mount path; `-state-dir`/`-pkg` are `<mountPath>/state` and `<mountPath>/pkg` |

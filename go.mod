@@ -3,7 +3,6 @@ module github.com/PlakarKorp/plakar-edge
 go 1.26.10
 
 require (
-	github.com/PlakarKorp/go-signify v0.1.0
 	github.com/PlakarKorp/integrations/fs v1.1.12
 	github.com/PlakarKorp/kloset v1.1.16-rc.6
 	github.com/PlakarKorp/pkg v1.1.14
@@ -22,6 +21,7 @@ require (
 	github.com/PlakarKorp/aes-gcm-siv v0.1.0 // indirect
 	github.com/PlakarKorp/go-cdc-chunkers v1.1.0 // indirect
 	github.com/PlakarKorp/go-human2duration v0.1.6 // indirect
+	github.com/PlakarKorp/go-signify v0.1.0 // indirect
 	github.com/PlakarKorp/integration-sdk v1.1.6 // indirect
 	github.com/PlakarKorp/integrations/ptar v1.1.3 // indirect
 	github.com/RaduBerinde/axisds v0.1.0 // indirect

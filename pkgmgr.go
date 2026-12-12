@@ -18,7 +18,7 @@ import (
 	"github.com/PlakarKorp/kloset/kcontext"
 	"github.com/PlakarKorp/kloset/logging"
 	"github.com/PlakarKorp/pkg"
-	"github.com/PlakarKorp/plakar-edge/signify"
+	"github.com/PlakarKorp/pkg/signify"
 )
 
 type pkgManager struct {

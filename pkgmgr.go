@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/PlakarKorp/kloset/caching"
 	"github.com/PlakarKorp/kloset/caching/pebble"
@@ -75,10 +76,16 @@ func NewPkgManager(cfg *Config, clt *Client) (*pkgManager, error) {
 				log.Printf("%s: %v (allowed)", p.Filename(), err)
 				continue
 			}
-			log.Printf("%s: %v (removing)", p.Filename(), err)
-			if err := m.RemovePackage(p); err != nil {
-				return nil, fmt.Errorf("failed to remove package: %w", err)
+			if errors.Is(err, ErrPkgNotSigned) {
+				ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+				err := m.installMissingSignatureFile(ctx, p)
+				cancel()
+				if err != nil {
+					log.Printf("%s: failed to install missing signature: %v", p.Filename(), err)
+				}
+				continue
 			}
+			log.Printf("%s: failed to verify signature: %v", p.Filename(), err)
 		default:
 			log.Printf("%s: ok", p.Filename())
 		}
@@ -223,4 +230,37 @@ func (m *pkgManager) unsignedIsAllowed(p pkg.Package) bool {
 		return true
 	}
 	return false
+}
+
+func (m *pkgManager) installMissingSignatureFile(ctx context.Context, p pkg.Package) error {
+	tmpfile, err := os.CreateTemp(m.intdir, p.Filename()+".sum.sig.tmp-*")
+	defer os.Remove(tmpfile.Name())
+	_ = tmpfile.Close()
+
+	if err := m.clt.FetchPackage(ctx, &p, true, tmpfile.Name()); err != nil {
+		return err
+	}
+
+	sig, err := os.ReadFile(tmpfile.Name())
+	if err != nil {
+		return err
+	}
+
+	pkgfile := filepath.Join(m.intdir, p.Filename())
+	rd, err := os.Open(pkgfile)
+	if err != nil {
+		return err
+	}
+	defer rd.Close()
+
+	if err := m.verifyPkgFile(p, rd, sig); err != nil {
+		return err
+	}
+
+	sigfile := filepath.Join(m.intdir, p.Filename()+".sum.sig")
+	if err := os.Rename(tmpfile.Name(), sigfile); err != nil {
+		return err
+	}
+
+	return nil
 }

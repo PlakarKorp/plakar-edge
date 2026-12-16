@@ -115,7 +115,7 @@ func (m *pkgManager) InstallPackage(ctx context.Context, p pkg.Package) error {
 	defer os.RemoveAll(tmpdir)
 
 	pkgfile := filepath.Join(tmpdir, p.Filename())
-	sigfile := pkgfile + ".sum.sig"
+	sigfile := pkgfile + pkg.SignatureSuffix
 
 	hasSig := true
 	if err := m.clt.FetchPackage(ctx, &p, true, sigfile); err != nil {
@@ -221,7 +221,7 @@ func (m *pkgManager) unsignedIsAllowed(p pkg.Package) bool {
 }
 
 func (m *pkgManager) installMissingSignatureFile(ctx context.Context, p pkg.Package) error {
-	tmpfile, err := os.CreateTemp(m.intdir, p.Filename()+".sum.sig.tmp-*")
+	tmpfile, err := os.CreateTemp(m.intdir, p.Filename()+pkg.SignatureSuffix+".tmp-*")
 	defer os.Remove(tmpfile.Name())
 	_ = tmpfile.Close()
 
@@ -245,7 +245,7 @@ func (m *pkgManager) installMissingSignatureFile(ctx context.Context, p pkg.Pack
 		return err
 	}
 
-	sigfile := filepath.Join(m.intdir, p.Filename()+".sum.sig")
+	sigfile := filepath.Join(m.intdir, p.Filename()+pkg.SignatureSuffix)
 	if err := os.Rename(tmpfile.Name(), sigfile); err != nil {
 		return err
 	}

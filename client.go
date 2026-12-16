@@ -133,6 +133,32 @@ func (c *Client) FetchPackage(ctx context.Context, p *pkg.Package, signature boo
 		os.Remove(f.Name())
 		return err
 	}
+
+	// Old version of PCP don't have the signature route and will mistakenly send a 200 with http content.
+	// Fake a 404 if so.
+	if signature {
+		MARKER := []byte("<!doctype html>")
+		rd, err := os.Open(f.Name())
+		if err != nil {
+			os.Remove(f.Name())
+			return err
+		}
+		buf := make([]byte, len(MARKER))
+		_, err = io.ReadFull(rd, buf)
+		rd.Close()
+		if err != nil {
+			os.Remove(f.Name())
+			return err
+		}
+		if bytes.Equal(buf, MARKER) {
+			os.Remove(f.Name())
+			return &HTTPError{
+				Status: http.StatusNotFound,
+				msg:    "signature not found",
+			}
+		}
+	}
+
 	if err := os.Rename(f.Name(), dst); err != nil {
 		os.Remove(f.Name())
 		return err

@@ -18,19 +18,17 @@ import (
 	"github.com/PlakarKorp/kloset/kcontext"
 	"github.com/PlakarKorp/kloset/logging"
 	"github.com/PlakarKorp/pkg"
-	"github.com/PlakarKorp/plakar-edge/signify"
+	"github.com/PlakarKorp/pkg/signify"
 )
 
 type pkgManager struct {
 	tmpdir        string
 	intdir        string
 	backend       *pkg.FlatBackend
-	verifier      *signify.Verifier
+	verifier      pkg.Verifier
 	allowUnsigned []string
 	clt           *Client
 }
-
-var ErrPkgNotSigned = errors.New("package not signed")
 
 var thePkgManager *pkgManager
 
@@ -49,7 +47,9 @@ func NewPkgManager(cfg *Config, clt *Client) (*pkgManager, error) {
 
 	m.intdir = pkgdir
 	m.clt = clt
-	m.verifier = signify.NewVerifier(signify.NewTrustStore(signify.BuiltinKeys()...))
+	m.verifier = signify.AllowUnsigned(
+		signify.NewVerifier(signify.NewTrustStore(signify.BuiltinKeys()...)),
+		m.allowArtifact)
 	m.tmpdir = os.Getenv("PLAKAR_EDGE_PKG_TMPDIR")
 
 	for _, v := range strings.Split(os.Getenv("PLAKAR_EDGE_PKG_ALLOW_UNSIGNED"), ",") {
@@ -72,11 +72,7 @@ func NewPkgManager(cfg *Config, clt *Client) (*pkgManager, error) {
 		err := m.VerifyPackage(p)
 		switch {
 		case err != nil:
-			if errors.Is(err, ErrPkgNotSigned) && m.unsignedIsAllowed(p) {
-				log.Printf("%s: %v (allowed)", p.Filename(), err)
-				continue
-			}
-			if errors.Is(err, ErrPkgNotSigned) {
+			if errors.Is(err, signify.ErrUnsigned) {
 				ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 				err := m.installMissingSignatureFile(ctx, p)
 				cancel()
@@ -123,7 +119,7 @@ func (m *pkgManager) InstallPackage(ctx context.Context, p pkg.Package) error {
 	defer os.RemoveAll(tmpdir)
 
 	pkgfile := filepath.Join(tmpdir, p.Filename())
-	sigfile := pkgfile + ".sum.sig"
+	sigfile := pkgfile + pkg.SignatureSuffix
 
 	hasSig := true
 	if err := m.clt.FetchPackage(ctx, &p, true, sigfile); err != nil {
@@ -150,17 +146,16 @@ func (m *pkgManager) InstallPackage(ctx context.Context, p pkg.Package) error {
 
 	var sig []byte
 	if hasSig {
-		var err error
 		sig, err = os.ReadFile(sigfile)
 		if err != nil {
 			return fmt.Errorf("fail to read signature file: %w", err)
 		}
-		if err := m.verifyPkgFile(p, rd, sig); err != nil {
-			return fmt.Errorf("fail to verify package signature: %w", err)
-		}
-		if _, err := rd.Seek(0, io.SeekStart); err != nil {
-			return fmt.Errorf("seek: %w", err)
-		}
+	}
+	if err := m.verifyPkgFile(p, rd, sig); err != nil {
+		return fmt.Errorf("fail to verify package signature: %w", err)
+	}
+	if _, err := rd.Seek(0, io.SeekStart); err != nil {
+		return fmt.Errorf("seek: %w", err)
 	}
 
 	return m.backend.Load(&p, rd, sig)
@@ -188,10 +183,6 @@ func (m *pkgManager) VerifyPackage(p pkg.Package) error {
 		return err
 	}
 
-	if sig == nil {
-		return ErrPkgNotSigned
-	}
-
 	filename := filepath.Join(m.intdir, p.Filename())
 	rd, err := os.Open(filename)
 	if err != nil {
@@ -206,12 +197,9 @@ func (m *pkgManager) VerifyPackage(p pkg.Package) error {
 }
 
 func (m *pkgManager) verifyPkgFile(p pkg.Package, rd io.Reader, signature []byte) error {
-	if signature == nil {
-		return ErrPkgNotSigned
-	}
-
 	artifact := pkg.Artifact{
 		Filename:  p.Filename(),
+		Package:   &p,
 		Origin:    pkg.LocalOrigin,
 		Signature: signature,
 	}
@@ -237,7 +225,7 @@ func (m *pkgManager) unsignedIsAllowed(p pkg.Package) bool {
 }
 
 func (m *pkgManager) installMissingSignatureFile(ctx context.Context, p pkg.Package) error {
-	tmpfile, err := os.CreateTemp(m.intdir, p.Filename()+".sum.sig.tmp-*")
+	tmpfile, err := os.CreateTemp(m.intdir, p.Filename()+pkg.SignatureSuffix+".tmp-*")
 	defer os.Remove(tmpfile.Name())
 	_ = tmpfile.Close()
 
@@ -265,10 +253,18 @@ func (m *pkgManager) installMissingSignatureFile(ctx context.Context, p pkg.Pack
 		return err
 	}
 
-	sigfile := filepath.Join(m.intdir, p.Filename()+".sum.sig")
+	sigfile := filepath.Join(m.intdir, p.Filename()+pkg.SignatureSuffix)
 	if err := os.Rename(tmpfile.Name(), sigfile); err != nil {
 		return err
 	}
 
 	return nil
+}
+
+func (m *pkgManager) allowArtifact(a *pkg.Artifact) bool {
+	if a.Package == nil || !m.unsignedIsAllowed(*a.Package) {
+		return false
+	}
+	log.Printf("%s: package not signed (allowed)", a.Filename)
+	return true
 }

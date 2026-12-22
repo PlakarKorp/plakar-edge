@@ -81,10 +81,14 @@ func NewPkgManager(cfg *Config, clt *Client) (*pkgManager, error) {
 				err := m.installMissingSignatureFile(ctx, p)
 				cancel()
 				if err != nil {
+					// Just warn for now, this will be rejected later.
 					log.Printf("%s: failed to install missing signature: %v", p.Filename(), err)
+				} else {
+					log.Printf("%s: installed missing signature", p.Filename())
 				}
 				continue
 			}
+			// Just warn for now, this will be rejected later.
 			log.Printf("%s: failed to verify signature: %v", p.Filename(), err)
 		default:
 			log.Printf("%s: ok", p.Filename())
@@ -124,10 +128,10 @@ func (m *pkgManager) InstallPackage(ctx context.Context, p pkg.Package) error {
 	hasSig := true
 	if err := m.clt.FetchPackage(ctx, &p, true, sigfile); err != nil {
 		var herr *HTTPError
-		if m.unsignedIsAllowed(p) &&
-			errors.As(err, &herr) &&
-			herr.Status == http.StatusNotFound {
-			log.Printf("warning: failed to fetch signature for %s: %v", p.Filename(), err)
+		if errors.As(err, &herr) && herr.Status == http.StatusNotFound {
+			// Likely an old version of control plane.
+			// Just warn for now, this will be rejected later.
+			log.Printf("warning: signature not found for %s", p.Filename())
 			hasSig = false
 		} else {
 			return fmt.Errorf("error fetching signature: %w", err)
@@ -238,7 +242,11 @@ func (m *pkgManager) installMissingSignatureFile(ctx context.Context, p pkg.Pack
 	_ = tmpfile.Close()
 
 	if err := m.clt.FetchPackage(ctx, &p, true, tmpfile.Name()); err != nil {
-		return err
+		var herr *HTTPError
+		if errors.As(err, &herr) && herr.Status == http.StatusNotFound {
+			return errors.New("signature not found")
+		}
+		return fmt.Errorf("error fetching signature: %w", err)
 	}
 
 	sig, err := os.ReadFile(tmpfile.Name())

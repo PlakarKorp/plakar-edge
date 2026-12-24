@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/PlakarKorp/kloset/caching"
@@ -28,6 +29,8 @@ type pkgManager struct {
 	verifier      *signify.Verifier
 	allowUnsigned []string
 	clt           *Client
+
+	installMu sync.Mutex
 }
 
 var ErrPkgNotSigned = errors.New("package not signed")
@@ -116,6 +119,19 @@ func (m *pkgManager) ListPackages() ([]pkg.Package, error) {
 }
 
 func (m *pkgManager) InstallPackage(ctx context.Context, p pkg.Package) error {
+	// Concurrent tasks may need the same package, and a failing backend.Load
+	// removes the files of the one it raced with.
+	m.installMu.Lock()
+	defer m.installMu.Unlock()
+
+	found, err := m.HasPackage(p)
+	if err != nil {
+		return fmt.Errorf("check package: %w", err)
+	}
+	if found {
+		return nil
+	}
+
 	tmpdir, err := os.MkdirTemp(m.tmpdir, "edge-pkg-install-*")
 	if err != nil {
 		return fmt.Errorf("failed to create tempdir: %w", err)

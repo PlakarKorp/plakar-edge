@@ -7,7 +7,7 @@ require (
 	github.com/PlakarKorp/integrations/fs v1.1.12
 	github.com/PlakarKorp/kloset v1.1.16-rc.6
 	github.com/PlakarKorp/pkg v1.1.12
-	github.com/PlakarKorp/plaklet v1.1.9-rc.5
+	github.com/PlakarKorp/plaklet v1.1.9-rc.6
 	github.com/alecthomas/kingpin/v2 v2.4.0
 	github.com/google/uuid v1.6.0
 	github.com/prometheus/client_golang v1.23.2
